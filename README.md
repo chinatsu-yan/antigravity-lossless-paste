@@ -13,7 +13,7 @@ Win+Shift+S / 复制图片
    └─▶ 后台守护进程无损落盘至 %USERPROFILE%\.gemini\lossless-clipboard\images\（SHA-256 去重）
          ├─▶ 切入 Antigravity 窗口 ──▶ 自动转为原生 @file 胶囊，Ctrl+V 直接引用原图（绕过 1024px 压缩）
          ├─▶ 切往微信 / Word / 浏览器 ──▶ 自动还原原始无损位图，不影响其他软件正常贴图
-         └─▶ 超清 / 宽图 / 长图 ──▶ Agent 自动调用 MCP 无损网格切片与区域 1x–4x 放大读取细节
+         └─▶ 局部小字看不清时 ──▶ 默认先完整直读原图（不自动切片），按需调用 MCP 局部裁剪 1x–4x 放大
 ```
 
 ---
@@ -31,11 +31,12 @@ Win+Shift+S / 复制图片
    - **左侧主导航栏**（原生 MCP App `global` 入口）：全页响应式双列原图历史画廊，自动跟随 Antigravity 深浅主题。
    - **右侧辅助面板**（Sidecar UI / `aux_pane`）：与当前对话联动，支持直接点击 **「发送到对话」**。
    - 两个面板均支持：一键开关拦截、切换 `@file` 胶囊 / 纯路径模式、手动抓取剪贴板、1:1 原图灯箱预览、复制无损引用、还原原图位图及清理缓存。
-4. **纯 Node.js 超清大图自动切片 & 局部放大 MCP Server**
-   - 内置纯 `node:zlib` 无损 PNG 编解码引擎（非 PNG 格式在 Windows 上自动回退 `.NET System.Drawing`）。
-   - 当截图边长 `> 1400px` 或长宽比 `> 2.2`（如 4K 屏、宽表格、长网页）时，Agent 自动调用 `tile_image_lossless`（默认 12% 重叠，防止文字被截断）或 `crop_image_region`（支持像素/归一化坐标与 `1x–4x` 像素无损放大）清晰读取小字。
+4. **纯 Node.js 无损局部放大 MCP Server（默认不自动切片）**
+   - 内置纯 `node:zlib` 无损 PNG 编解码、区域裁剪放大与按需网格切片引擎（非 PNG 格式在 Windows 上自动回退 `.NET System.Drawing`）。
+   - **默认始终优先读取完整无损原图**，不再对普通截图或表格自动网格切片，避免表头断开、列对齐错乱与信息不连贯。
+   - 仅当某个局部小字、数字、单元格或报错堆栈确实难以辨认时，按需调用 `crop_image_region`（支持像素/归一化坐标与 `1x–4x` 像素无损放大）；`tile_image_lossless` 仅保留作手动指定或极端超长滚屏截图备用。
 5. **`PreInvocation` 兜底钩子 + 守护进程自动保活**
-   - Sidecar 面板与 `PreInvocation` 钩子均会自动检测并拉起后台守护进程；即使忘记粘贴胶囊，钩子也会向 Agent 自动提示最近捕获的无损原图路径与切片建议。
+   - Sidecar 面板与 `PreInvocation` 钩子均会自动检测并拉起后台守护进程；即使忘记粘贴胶囊，钩子也会向 Agent 自动提示最近捕获的无损原图路径。
 
 ---
 
@@ -71,15 +72,15 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugin
 | --- | --- | --- |
 | 剪贴板守护进程 | `scripts/clipboard-daemon.ps1` | Win32 STA 后台监听、无损保存与前台窗口感知切换 |
 | 左侧栏 / 侧栏面板 | `mcp/panel-app.html`、`sidecars/panel/` | MCP App（`global` + `aux_pane`）与 Sidecar 控制面板，并自动保活守护进程 |
-| `PreInvocation` 钩子 | `scripts/pre-invocation.mjs` | 对话开始前兜底注入最新无损原图路径与高分辨率切片提醒 |
-| Agent 规则与技能 | `rules/AGENTS.md`、`skills/lossless-paste/` | 指导 Agent 优先读无损原图并在超清/宽长图时自动切片放大 |
+| `PreInvocation` 钩子 | `scripts/pre-invocation.mjs` | 对话开始前兜底注入最新无损原图路径与直读原图提示 |
+| Agent 规则与技能 | `rules/AGENTS.md`、`skills/lossless-paste/` | 指导 Agent 优先完整直读无损原图，仅在局部看不清时按需裁剪放大 |
 | MCP Server (`img`) | `mcp/server.mjs` | 提供以下模型可见工具（以及对模型隐藏的面板专用工具） |
 
 **模型可见 MCP 工具**（服务名：`antigravity-lossless-paste_img`）：
 - `get_clipboard_images`：读取最近捕获的无损截图历史（支持 `capture_now: true` 立即抓取当前剪贴板）
-- `inspect_image_info`：检测本地图片真实像素尺寸、格式、长宽比与切片建议
-- `tile_image_lossless`：将超清 / 宽表 / 长截图无损切分为带重叠区域的 1:1 PNG 瓦片
+- `inspect_image_info`：检测本地图片真实像素尺寸、格式与长宽比
 - `crop_image_region`：按像素坐标或归一化坐标（`0.0–1.0`）无损裁剪局部区域，支持 `1x–4x` 清晰放大
+- `tile_image_lossless`：按需将极端超长截图无损切分为带重叠区域的 1:1 PNG 瓦片（默认不自动触发，仅在明确要求时使用）
 - `open_panel`：打开「无损剪贴板」MCP App 面板（注册 `global` 与 `aux_pane` 入口）
 
 ---

@@ -467,8 +467,7 @@ export function inspectImage(filePath) {
   const maxDim = Math.max(header.width, header.height);
   const minDim = Math.max(1, Math.min(header.width, header.height));
   const aspectRatio = Number((maxDim / minDim).toFixed(2));
-  const tilingRecommended = maxDim > 1400 || aspectRatio > 2.2;
-  const grid = tilingRecommended ? computeTileGrid(header.width, header.height) : null;
+  const tilingRecommended = false;
 
   return {
     path: resolved,
@@ -479,7 +478,7 @@ export function inspectImage(filePath) {
     sizeBytes: st.size,
     aspectRatio,
     tilingRecommended,
-    recommendedGrid: grid ? { rows: grid.rows, cols: grid.cols, totalTiles: grid.tiles.length } : null,
+    recommendedGrid: null,
   };
 }
 

@@ -146,7 +146,7 @@ function renderHistory(history) {
       `<span>${item.width || '?'} × ${item.height || '?'}</span>` +
       `<span>·</span><span>${formatBytes(item.size)}</span>` +
       `<span>·</span><span>${formatTime(item.createdAt)}</span>` +
-      (hiRes ? '<span class="tag-hi">超清自动切片</span>' : '');
+      (hiRes ? '<span class="tag-hi">超清原图</span>' : '');
 
     const actions = document.createElement('div');
     actions.className = 'item-actions';

@@ -55,12 +55,10 @@ export function ensureDaemonRunning() {
   }
 }
 
-export function shouldRecommendTiling(width, height) {
-  if (!width || !height) return false;
-  const maxDim = Math.max(width, height);
-  const minDim = Math.min(width, height);
-  const aspect = minDim > 0 ? maxDim / minDim : 1;
-  return maxDim > 1400 || aspect > 2.2;
+export function shouldRecommendTiling() {
+  // Auto-tiling is disabled by default: slicing tables/layouts into grids fragments context
+  // and causes misreads. Always read the full lossless original first and crop on demand.
+  return false;
 }
 
 export function evaluatePreInvocation(payload, options = {}) {
@@ -124,9 +122,8 @@ export function evaluatePreInvocation(payload, options = {}) {
 
   const dims = latest.width && latest.height ? `${latest.width}x${latest.height}px` : 'unknown resolution';
   const sizeKB = latest.size ? `${(latest.size / 1024).toFixed(1)} KB` : 'unknown size';
-  const tileHint = shouldRecommendTiling(latest.width, latest.height)
-    ? ' High-resolution / wide-or-tall screenshot detected: use `tile_image_lossless` or `crop_image_region` from the `img` MCP server before reading dense or small text.'
-    : ' Read it directly with `view_file` for lossless original quality.';
+  const readHint =
+    ' Read the complete lossless original directly with `view_file` first to preserve table/layout continuity (do not auto-tile). Only call `crop_image_region` from the `img` MCP server if a specific small region is genuinely unreadable.';
 
   return {
     injectSteps: [
@@ -134,7 +131,7 @@ export function evaluatePreInvocation(payload, options = {}) {
         systemMessage: {
           systemMessage:
             `[antigravity-lossless-paste] Latest lossless clipboard image saved at \`${latest.path}\` (${dims}, ${sizeKB}). ` +
-            `If this turn refers to a pasted or copied screenshot, prefer this lossless file over any 1024px downscaled attachment.${tileHint}`,
+            `If this turn refers to a pasted or copied screenshot, prefer this lossless file over any 1024px downscaled attachment.${readHint}`,
         },
       },
     ],

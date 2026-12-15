@@ -157,7 +157,7 @@ test('Wide high-res screenshot tiling and ROI region zoom are pixel-exact and ov
     assert.equal(info.format, 'png');
     assert.equal(info.width, w);
     assert.equal(info.height, h);
-    assert.equal(info.tilingRecommended, true);
+    assert.equal(info.tilingRecommended, false);
 
     const tiled = tileImageLossless(imgPath, { maxTileSize: 1000, overlapRatio: 0.12, outputDir: join(workDir, 'tiles') });
     assert.equal(tiled.rows, 1);
@@ -257,7 +257,7 @@ test('PreInvocation hook enforces invocationNum === 0, strict protojson schema, 
       })
     );
 
-    assert.equal(shouldRecommendTiling(2560, 1440), true);
+    assert.equal(shouldRecommendTiling(2560, 1440), false);
     assert.equal(shouldRecommendTiling(800, 600), false);
 
     // invocationNum === 1 must return empty object
@@ -269,7 +269,9 @@ test('PreInvocation hook enforces invocationNum === 0, strict protojson schema, 
     assert.deepEqual(Object.keys(firstRes), ['injectSteps']);
     assert.equal(firstRes.injectSteps.length, 1);
     assert.ok(firstRes.injectSteps[0].systemMessage.systemMessage.includes(imgPath));
-    assert.ok(firstRes.injectSteps[0].systemMessage.systemMessage.includes('tile_image_lossless'));
+    assert.ok(firstRes.injectSteps[0].systemMessage.systemMessage.includes('view_file'));
+    assert.ok(firstRes.injectSteps[0].systemMessage.systemMessage.includes('crop_image_region'));
+    assert.ok(!firstRes.injectSteps[0].systemMessage.systemMessage.includes('tile_image_lossless'));
 
     // Second invocation for same conversation + same image is deduplicated
     const dupRes = evaluatePreInvocation({ conversationId: 'c1', invocationNum: 0 }, { stateFile, hookStateFile });
@@ -372,7 +374,7 @@ test('Stdio MCP server handles JSON-RPC initialize, tools/list, and tools/call o
     const inspectData = JSON.parse(lines[1].result.content[0].text);
     assert.equal(inspectData.width, 1800);
     assert.equal(inspectData.height, 400);
-    assert.equal(inspectData.tilingRecommended, true);
+    assert.equal(inspectData.tilingRecommended, false);
 
     const tileData = JSON.parse(lines[2].result.content[0].text);
     assert.equal(tileData.cols, 2);

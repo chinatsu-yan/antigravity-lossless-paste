@@ -68,7 +68,7 @@ const TOOLS = [
   {
     name: 'inspect_image_info',
     description:
-      'Inspect an image file on disk to get its exact native pixel dimensions, format, byte size, aspect ratio, and whether high-res tiling is recommended.',
+      'Inspect an image file on disk to get its exact native pixel dimensions, format, byte size, and aspect ratio.',
     inputSchema: {
       type: 'object',
       required: ['image_path'],
@@ -83,7 +83,7 @@ const TOOLS = [
   {
     name: 'tile_image_lossless',
     description:
-      'Losslessly slice a high-resolution, wide spreadsheet, or long vertical screenshot into overlapping 1:1 native-resolution PNG tiles so small CJK/code text can be read with view_file at full clarity.',
+      'Opt-in lossless grid tiling into overlapping 1:1 PNG tiles. Do NOT call automatically on normal screenshots or tables (grid slicing breaks table/row continuity); prefer reading the full lossless original first and using crop_image_region on demand, and reserve tiling for explicit requests or extreme ultra-long captures.',
     inputSchema: {
       type: 'object',
       required: ['image_path'],
@@ -431,7 +431,7 @@ function readClipboardHistory(limit = 5, captureNow = false) {
       return {
         ...item,
         aspectRatio,
-        tilingRecommended: maxDim > 1400 || aspectRatio > 2.2,
+        tilingRecommended: false,
       };
     });
 
