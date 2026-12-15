@@ -28,5 +28,5 @@ Use this skill whenever the user:
 ### 3. Targeted Region Zoom
 - When a tiny text block, number, icon, or error stack needs pixel-perfect reading, call `crop_image_region` with either pixel coordinates (`x, y, width, height`) or normalized ratios (`norm_x, norm_y, norm_width, norm_height`) and optional `scale` (`2` or `3` for crisp nearest-neighbor pixel magnification), then inspect the output PNG with `view_file`.
 
-### 4. Sidecar UI Panel
-- Users can toggle `Ctrl+V` lossless interception, switch between `@file` pill mode and plain-path mode, view lossless history thumbnails, or restore any historical screenshot back to the Windows clipboard from the Auxiliary Pane sidecar (`无损剪贴板`).
+### 4. Control Panel (Left Sidebar & Auxiliary Pane)
+- Users can toggle `Ctrl+V` lossless interception, switch between `@file` pill mode and plain-path mode, view lossless history thumbnails, or restore any historical screenshot back to the Windows clipboard from the **Left Sidebar** (`无损剪贴板` MCP App) or the **Auxiliary Pane** sidecar (`无损剪贴板`).

@@ -11,9 +11,9 @@
  * Supports both newline-delimited JSON-RPC (MCP standard) and Content-Length framed messages.
  */
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   cropImageRegion,
@@ -25,6 +25,19 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = process.env.LOSSLESS_PLUGIN_ROOT || process.env.PLUGIN_ROOT || resolve(HERE, '..');
 const GET_CLIP_SCRIPT = join(PLUGIN_ROOT, 'scripts', 'get-clipboard.ps1');
+const RESTORE_SCRIPT = join(PLUGIN_ROOT, 'scripts', 'restore-bitmap.ps1');
+const DAEMON_SCRIPT = join(PLUGIN_ROOT, 'scripts', 'clipboard-daemon.ps1');
+const PANEL_HTML_PATH = join(HERE, 'panel-app.html');
+const APP_URI = 'ui://lossless-paste/panel.html';
+
+const DEFAULT_PANEL_CONFIG = {
+  enabled: true,
+  pasteMode: 'pill',
+  interceptImageFiles: true,
+  retentionDays: 7,
+  maxFiles: 100,
+  pollIntervalMs: 80,
+};
 
 const SERVER_INFO = {
   name: 'antigravity-lossless-image',
@@ -129,7 +142,258 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'open_panel',
+    title: '无损剪贴板',
+    description:
+      'Open the Windows lossless clipboard control panel and original screenshot history gallery.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+    _meta: {
+      ui: { resourceUri: APP_URI },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'global', title: '无损剪贴板' },
+          { type: 'aux_pane', title: '无损剪贴板' },
+        ],
+      },
+    },
+  },
+  {
+    name: 'panel_state',
+    description: 'App-only: read panel config, daemon status, and clipboard history.',
+    inputSchema: { type: 'object', properties: {} },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'panel_config',
+    description: 'App-only: update lossless clipboard daemon config.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        pasteMode: { type: 'string', enum: ['pill', 'path'] },
+        interceptImageFiles: { type: 'boolean' },
+      },
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'panel_capture',
+    description: 'App-only: snapshot current Windows clipboard image.',
+    inputSchema: { type: 'object', properties: {} },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'panel_clip',
+    description: 'App-only: copy pill/path text or restore original bitmap to Windows clipboard.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['copy_text', 'restore_bitmap'] },
+        path: { type: 'string' },
+        text: { type: 'string' },
+      },
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'panel_preview',
+    description: 'App-only: read an allowed cached lossless image as a data URL.',
+    inputSchema: {
+      type: 'object',
+      required: ['path'],
+      properties: {
+        path: { type: 'string' },
+      },
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'panel_clear',
+    description: 'App-only: clear cached lossless clipboard images and tiles.',
+    inputSchema: { type: 'object', properties: {} },
+    _meta: { ui: { visibility: ['app'] } },
+  },
 ];
+
+function getPanelPaths() {
+  const dataRoot = getDataRoot();
+  return {
+    dataRoot,
+    imagesDir: join(dataRoot, 'images'),
+    tilesDir: join(dataRoot, 'tiles'),
+    stateFile: join(dataRoot, 'state.json'),
+    configFile: join(dataRoot, 'config.json'),
+    statusFile: join(dataRoot, 'daemon_status.json'),
+    pidFile: join(dataRoot, 'daemon.pid'),
+  };
+}
+
+function readJsonSafe(filePath, fallback) {
+  if (!existsSync(filePath)) return fallback;
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return fallback;
+  }
+}
+
+function getPanelConfig() {
+  const { configFile } = getPanelPaths();
+  return { ...DEFAULT_PANEL_CONFIG, ...readJsonSafe(configFile, {}) };
+}
+
+function savePanelConfig(patch) {
+  const { dataRoot, configFile } = getPanelPaths();
+  mkdirSync(dataRoot, { recursive: true });
+  const next = {
+    ...getPanelConfig(),
+    ...(patch && typeof patch === 'object' ? patch : {}),
+  };
+  next.enabled = Boolean(next.enabled);
+  next.pasteMode = next.pasteMode === 'path' ? 'path' : 'pill';
+  next.interceptImageFiles = Boolean(next.interceptImageFiles);
+  writeFileSync(configFile, JSON.stringify(next, null, 2), 'utf8');
+  return next;
+}
+
+function isDaemonAlive() {
+  const { pidFile } = getPanelPaths();
+  if (!existsSync(pidFile)) return false;
+  try {
+    const pid = Number(readFileSync(pidFile, 'utf8').replace(/^\uFEFF/, '').trim());
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureDaemon() {
+  if (process.platform !== 'win32') return false;
+  if (isDaemonAlive()) return true;
+  if (!existsSync(DAEMON_SCRIPT)) return false;
+  try {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', DAEMON_SCRIPT],
+      { detached: false, stdio: 'ignore', windowsHide: true }
+    );
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getPanelState() {
+  const { stateFile } = getPanelPaths();
+  const raw = readJsonSafe(stateFile, { version: 1, updatedAt: null, kind: 'empty', latest: null, history: [] });
+  const history = (Array.isArray(raw.history) ? raw.history : []).filter((item) => item?.path && existsSync(item.path));
+  return {
+    ...raw,
+    latest: history[0] || null,
+    history,
+  };
+}
+
+function getPanelStatus() {
+  const { statusFile } = getPanelPaths();
+  const alive = isDaemonAlive();
+  const status = readJsonSafe(statusFile, null);
+  return {
+    platform: process.platform,
+    daemonAlive: alive,
+    ...(status || {}),
+  };
+}
+
+function isAllowedPanelImagePath(targetPath) {
+  if (!targetPath || typeof targetPath !== 'string') return false;
+  const resolved = resolve(targetPath);
+  const { imagesDir } = getPanelPaths();
+  const state = getPanelState();
+  const inHistory = state.history.some(
+    (item) => item.path && resolve(item.path).toLowerCase() === resolved.toLowerCase()
+  );
+  const inCacheDir = resolved.toLowerCase().startsWith(resolve(imagesDir).toLowerCase());
+  return (inHistory || inCacheDir) && existsSync(resolved);
+}
+
+function mimeForExt(filePath) {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.bmp') return 'image/bmp';
+  return 'application/octet-stream';
+}
+
+function handlePanelClipboardAction(args) {
+  if (process.platform !== 'win32') {
+    return { ok: false, error: 'Clipboard actions require Windows.' };
+  }
+  const action = args?.action;
+  if (action === 'copy_text' && typeof args?.text === 'string') {
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', RESTORE_SCRIPT, '-Mode', 'text', '-Value', args.text],
+      { timeout: 5000, windowsHide: true }
+    );
+    return { ok: true };
+  }
+  if (action === 'restore_bitmap' && isAllowedPanelImagePath(args?.path)) {
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', RESTORE_SCRIPT, '-Mode', 'bitmap', '-Value', resolve(args.path)],
+      { timeout: 6000, windowsHide: true }
+    );
+    return { ok: true };
+  }
+  return { ok: false, error: 'Invalid action or path' };
+}
+
+function handlePanelPreview(targetPath) {
+  if (!isAllowedPanelImagePath(targetPath)) {
+    return { ok: false, error: 'File not allowed or missing' };
+  }
+  const resolved = resolve(targetPath);
+  const bytes = readFileSync(resolved);
+  if (bytes.length > 15 * 1024 * 1024) {
+    return { ok: false, error: 'Image too large for inline preview (>15MB)' };
+  }
+  const mime = mimeForExt(resolved);
+  return {
+    ok: true,
+    dataUrl: `data:${mime};base64,${bytes.toString('base64')}`,
+    sizeBytes: bytes.length,
+  };
+}
+
+function handlePanelClearCache() {
+  const { imagesDir, tilesDir, stateFile } = getPanelPaths();
+  mkdirSync(imagesDir, { recursive: true });
+  mkdirSync(tilesDir, { recursive: true });
+  for (const f of readdirSync(imagesDir)) {
+    if (f.startsWith('clip_')) {
+      rmSync(join(imagesDir, f), { force: true });
+    }
+  }
+  rmSync(tilesDir, { recursive: true, force: true });
+  mkdirSync(tilesDir, { recursive: true });
+  writeFileSync(
+    stateFile,
+    JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), kind: 'empty', latest: null, history: [] }),
+    'utf8'
+  );
+  return { ok: true, state: getPanelState() };
+}
 
 function readClipboardHistory(limit = 5, captureNow = false) {
   if (captureNow && process.platform === 'win32' && existsSync(GET_CLIP_SCRIPT)) {
@@ -211,6 +475,48 @@ export function handleToolCall(name, args = {}) {
         scale: args.scale,
       });
 
+    case 'open_panel':
+    case 'panel_state':
+      ensureDaemon();
+      return {
+        config: getPanelConfig(),
+        status: getPanelStatus(),
+        state: getPanelState(),
+      };
+
+    case 'panel_config': {
+      const config = savePanelConfig(args);
+      ensureDaemon();
+      return { ok: true, config, status: getPanelStatus() };
+    }
+
+    case 'panel_capture':
+      ensureDaemon();
+      if (process.platform === 'win32' && existsSync(GET_CLIP_SCRIPT)) {
+        try {
+          execFileSync(
+            'powershell.exe',
+            ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', GET_CLIP_SCRIPT],
+            { timeout: 6000, windowsHide: true, stdio: 'ignore' }
+          );
+        } catch {}
+      }
+      return {
+        ok: true,
+        config: getPanelConfig(),
+        status: getPanelStatus(),
+        state: getPanelState(),
+      };
+
+    case 'panel_clip':
+      return handlePanelClipboardAction(args);
+
+    case 'panel_preview':
+      return handlePanelPreview(args.path);
+
+    case 'panel_clear':
+      return handlePanelClearCache();
+
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -232,7 +538,7 @@ export function handleRpcMessage(msg) {
         id: msg.id,
         result: {
           protocolVersion,
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {} },
           serverInfo: SERVER_INFO,
         },
       };
@@ -240,6 +546,56 @@ export function handleRpcMessage(msg) {
 
     if (msg.method === 'ping') {
       return { jsonrpc: '2.0', id: msg.id, result: {} };
+    }
+
+    if (msg.method === 'resources/list') {
+      return {
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          resources: [
+            {
+              uri: APP_URI,
+              name: '无损剪贴板',
+              description: 'Windows Ctrl+V 无损图片直粘控制面板与原图历史画廊',
+              mimeType: 'text/html;profile=mcp-app',
+              _meta: { ui: { prefersBorder: false } },
+            },
+          ],
+        },
+      };
+    }
+
+    if (msg.method === 'resources/read') {
+      const uri = msg.params?.uri;
+      if (uri !== APP_URI) {
+        return {
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: -32602, message: `Unknown resource URI: ${uri}` },
+        };
+      }
+      if (!existsSync(PANEL_HTML_PATH)) {
+        return {
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: -32603, message: 'panel-app.html not found' },
+        };
+      }
+      const html = readFileSync(PANEL_HTML_PATH, 'utf8');
+      return {
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          contents: [
+            {
+              uri: APP_URI,
+              mimeType: 'text/html;profile=mcp-app',
+              text: html,
+            },
+          ],
+        },
+      };
     }
 
     if (msg.method === 'tools/list') {
@@ -255,6 +611,10 @@ export function handleRpcMessage(msg) {
       const toolArgs = msg.params?.arguments || {};
       try {
         const data = handleToolCall(toolName, toolArgs);
+        const isPreview = toolName === 'panel_preview';
+        const text = isPreview
+          ? JSON.stringify({ ok: data.ok, sizeBytes: data.sizeBytes, error: data.error })
+          : JSON.stringify(data, null, 2);
         return {
           jsonrpc: '2.0',
           id: msg.id,
@@ -262,9 +622,10 @@ export function handleRpcMessage(msg) {
             content: [
               {
                 type: 'text',
-                text: JSON.stringify(data, null, 2),
+                text,
               },
             ],
+            ...(data && typeof data === 'object' ? { structuredContent: data } : {}),
           },
         };
       } catch (toolErr) {

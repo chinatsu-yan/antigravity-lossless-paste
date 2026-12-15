@@ -41,8 +41,8 @@ test('Plugin manifests and JSON files are valid and adhere to Antigravity schema
   assert.equal(pluginJson.name, 'antigravity-lossless-paste');
 
   const mcpJson = JSON.parse(readFileSync(join(ROOT, 'mcp_config.json'), 'utf8'));
-  assert.equal(mcpJson.mcpServers['lossless-image'].command, 'node');
-  assert.deepEqual(mcpJson.mcpServers['lossless-image'].args, ['${PLUGIN_ROOT}/mcp/server.mjs']);
+  assert.equal(mcpJson.mcpServers.img.command, 'node');
+  assert.deepEqual(mcpJson.mcpServers.img.args, ['${PLUGIN_ROOT}/mcp/server.mjs']);
 
   const hooksJson = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'));
   const preInv = hooksJson['lossless-clipboard-context'].PreInvocation;
@@ -306,10 +306,42 @@ test('Stdio MCP server handles JSON-RPC initialize, tools/list, and tools/call o
     assert.equal(initResp.result.serverInfo.name, 'antigravity-lossless-image');
 
     const listResp = handleRpcMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const toolNames = listResp.result.tools.map((t) => t.name);
+    assert.deepEqual(toolNames, [
+      'get_clipboard_images',
+      'inspect_image_info',
+      'tile_image_lossless',
+      'crop_image_region',
+      'open_panel',
+      'panel_state',
+      'panel_config',
+      'panel_capture',
+      'panel_clip',
+      'panel_preview',
+      'panel_clear',
+    ]);
+    for (const name of toolNames) {
+      const fullName = `mcp_antigravity-lossless-paste_img_${name}`;
+      assert.ok(fullName.length <= 64, `Full MCP tool name exceeds 64 chars: ${fullName}`);
+    }
+    const openPanel = listResp.result.tools.find((t) => t.name === 'open_panel');
+    assert.equal(openPanel._meta.ui.resourceUri, 'ui://lossless-paste/panel.html');
     assert.deepEqual(
-      listResp.result.tools.map((t) => t.name),
-      ['get_clipboard_images', 'inspect_image_info', 'tile_image_lossless', 'crop_image_region']
+      openPanel._meta['com.google.antigravity/ui'].entrypoints.map((e) => e.type),
+      ['global', 'aux_pane']
     );
+
+    const resList = handleRpcMessage({ jsonrpc: '2.0', id: 21, method: 'resources/list' });
+    assert.equal(resList.result.resources[0].uri, 'ui://lossless-paste/panel.html');
+    assert.equal(resList.result.resources[0].mimeType, 'text/html;profile=mcp-app');
+
+    const resRead = handleRpcMessage({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'resources/read',
+      params: { uri: 'ui://lossless-paste/panel.html' },
+    });
+    assert.ok(resRead.result.contents[0].text.includes('<!doctype html>'));
 
     // End-to-end stdio newline-delimited protocol test
     const requests = [

@@ -11,7 +11,7 @@ The `antigravity-lossless-paste` plugin is installed on Windows to prevent Antig
 2. **Automatic High-Resolution Tiling & Zoom for Dense / Wide / Long Screenshots**:
    - Before attempting to read small text, dense UI elements, CJK characters, code, or spreadsheet cells from a high-resolution screenshot, check its pixel dimensions (either from the filename `_<W>x<H>_`, the hook notice, or `inspect_image_info`).
    - If **`max(width, height) > 1400`** OR **aspect ratio (`max(w/h, h/w)`) > 2.2** (such as 4K screens, wide tables, or long vertical scrolls):
-     1. Call `tile_image_lossless` (from the `lossless-image` MCP server) to slice the original PNG losslessly into overlapping native-resolution tiles (`<= 1280px` each, 12% overlap).
+     1. Call `tile_image_lossless` (from the `img` MCP server) to slice the original PNG losslessly into overlapping native-resolution tiles (`<= 1280px` each, 12% overlap).
      2. Inspect the relevant tiles via `view_file` so every character and UI detail is read at 1:1 clarity.
    - If any specific region (e.g., an error message, table cell, or small label) still needs closer inspection, call `crop_image_region` (supports exact pixels or normalized `0.0–1.0` coordinates and optional integer zoom scale) and view the cropped PNG.
 

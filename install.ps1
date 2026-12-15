@@ -53,21 +53,24 @@ New-Item -ItemType Directory -Force -Path (Join-Path $dataRoot "images"), (Join-
 
 # 4. Launch hidden STA clipboard daemon immediately
 $daemonScript = Join-Path $targetDir "scripts\clipboard-daemon.ps1"
-$cmdLine = "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$daemonScript`""
-try {
-    $si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
-    Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-        CommandLine = $cmdLine
-        ProcessStartupInformation = $si
-    } | Out-Null
-} catch {
-    Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $daemonScript) -WindowStyle Hidden
-}
-
-Start-Sleep -Milliseconds 600
 if (Test-Path -LiteralPath $pidFile) {
-    $newPid = (Get-Content -LiteralPath $pidFile -Raw).Trim()
-    Write-Host "    Started lossless clipboard daemon (PID $newPid)." -ForegroundColor Green
+    Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+}
+Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $daemonScript) -WindowStyle Hidden
+
+$startedPid = $null
+for ($i = 0; $i -lt 15; $i++) {
+    Start-Sleep -Milliseconds 300
+    if (Test-Path -LiteralPath $pidFile) {
+        $cand = (Get-Content -LiteralPath $pidFile -Raw -ErrorAction SilentlyContinue).Trim()
+        if ($cand -match '^\d+$' -and (Get-Process -Id ([int]$cand) -ErrorAction SilentlyContinue)) {
+            $startedPid = $cand
+            break
+        }
+    }
+}
+if ($startedPid) {
+    Write-Host "    Started lossless clipboard daemon (PID $startedPid)." -ForegroundColor Green
 } else {
     Write-Host "    Daemon launch requested (check ~/.gemini/lossless-clipboard/daemon_status.json)." -ForegroundColor Yellow
 }

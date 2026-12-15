@@ -75,8 +75,9 @@ function ensureDaemon() {
     const child = spawn(
       'powershell.exe',
       ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', DAEMON_SCRIPT],
-      { detached: true, stdio: 'ignore', windowsHide: true }
+      { detached: false, stdio: 'ignore', windowsHide: true }
     );
+    child.on('error', () => {});
     child.unref();
     return true;
   } catch {

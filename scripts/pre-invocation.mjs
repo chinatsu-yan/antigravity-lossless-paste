@@ -45,8 +45,9 @@ export function ensureDaemonRunning() {
     const child = spawn(
       'powershell.exe',
       ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', DAEMON_SCRIPT],
-      { detached: true, stdio: 'ignore', windowsHide: true }
+      { detached: false, stdio: 'ignore', windowsHide: true }
     );
+    child.on('error', () => {});
     child.unref();
     return true;
   } catch {
@@ -124,7 +125,7 @@ export function evaluatePreInvocation(payload, options = {}) {
   const dims = latest.width && latest.height ? `${latest.width}x${latest.height}px` : 'unknown resolution';
   const sizeKB = latest.size ? `${(latest.size / 1024).toFixed(1)} KB` : 'unknown size';
   const tileHint = shouldRecommendTiling(latest.width, latest.height)
-    ? ' High-resolution / wide-or-tall screenshot detected: use `tile_image_lossless` or `crop_image_region` from the `lossless-image` MCP server before reading dense or small text.'
+    ? ' High-resolution / wide-or-tall screenshot detected: use `tile_image_lossless` or `crop_image_region` from the `img` MCP server before reading dense or small text.'
     : ' Read it directly with `view_file` for lossless original quality.';
 
   return {

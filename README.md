@@ -15,8 +15,8 @@
 3. **零依赖超清大图自动切片 & 局部放大 MCP Server**
    - 内置纯 Node.js（`node:zlib`）无损 PNG 编解码、重叠网格切片与区域放大引擎（非 PNG 格式在 Windows 上自动回退 `.NET System.Drawing`）。
    - 当截图边长 `> 1400px` 或长宽比 `> 2.2`（如 4K 屏、宽表格、长网页）时，Agent 自动调用 `tile_image_lossless`（默认 12% 重叠防止文字被切半）或 `crop_image_region`（支持 `1x–4x` 像素无损放大）清晰读取每一行小字。
-4. **Antigravity 2.0 右侧辅助面板（Sidecar UI）+ `PreInvocation` 兜底钩子**
-   - 在 Antigravity 右侧边栏提供“无损剪贴板”面板：随时一键开关拦截、切换 `@file` 胶囊/纯路径模式、查看 1:1 无损历史缩略图、一键发送到对话或还原原图到剪贴板。
+4. **Antigravity 2.0 左侧边栏全页面板（MCP App）+ 右侧辅助面板（Sidecar UI）+ `PreInvocation` 兜底钩子**
+   - 同时在 Antigravity **左侧主导航栏**（原生 MCP App `global` 入口）和**右侧辅助面板**（Sidecar / `aux_pane`）提供“无损剪贴板”控制面板：随时一键开关拦截、切换 `@file` 胶囊/纯路径模式、查看 1:1 无损历史缩略图、一键复制无损引用、发送到对话或还原原图到剪贴板。
 
 ---
 
