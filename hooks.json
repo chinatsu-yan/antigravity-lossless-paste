@@ -1,0 +1,11 @@
+{
+  "lossless-clipboard-context": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node scripts/pre-invocation.mjs",
+        "timeout": 8
+      }
+    ]
+  }
+}

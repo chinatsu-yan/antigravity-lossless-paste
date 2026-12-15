@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>无损剪贴板 (Lossless Paste)</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div>
+        <h1>无损剪贴板</h1>
+        <p class="subtitle">绕过 1024px 压缩 · Ctrl+V 原图直粘 · 切出自动还原</p>
+      </div>
+      <span id="daemonBadge" class="badge badge-warn">检测中…</span>
+    </header>
+
+    <section class="card controls">
+      <div class="row">
+        <div>
+          <div class="label">启用 Ctrl+V 无损拦截</div>
+          <div class="hint">聚焦 Antigravity 时自动转为 @file 胶囊，切去其他软件自动还原原图</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="toggleEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">粘贴格式</div>
+          <div class="hint">推荐使用原生 @file 胶囊，避免走有损图片上传通道</div>
+        </div>
+        <div class="segmented">
+          <button id="modePill" class="seg-btn active" type="button">@file 胶囊</button>
+          <button id="modePath" class="seg-btn" type="button">纯路径</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">拦截资源管理器复制的图片文件</div>
+          <div class="hint">在文件管理器 Ctrl+C 图片后同样走无损路径引用</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="toggleFiles" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="actions-bar">
+        <button id="btnCapture" class="btn btn-primary" type="button">抓取当前剪贴板</button>
+        <button id="btnClear" class="btn btn-ghost" type="button">清理缓存</button>
+      </div>
+    </section>
+
+    <section class="card status-strip" id="statusStrip">
+      <span>当前状态：等待截图…</span>
+    </section>
+
+    <section class="history-section">
+      <div class="section-head">
+        <h2>无损原图历史 <span id="historyCount" class="count">0</span></h2>
+      </div>
+      <div id="historyList" class="history-list">
+        <div class="empty">截图（Win+Shift+S）或复制任意图片后将自动无损保存并显示在这里</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="lightbox" class="lightbox hidden">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <span id="lightboxTitle"></span>
+        <button id="lightboxClose" class="btn btn-ghost" type="button">关闭</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" alt="原图预览" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

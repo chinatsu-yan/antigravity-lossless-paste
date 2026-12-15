@@ -1,0 +1,20 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "无损剪贴板 (Lossless Paste)",
+  "description": "Windows Ctrl+V 无损图片直粘控制面板：管理无损拦截开关、原生 @file 胶囊格式、原图历史画廊与高分辨率切片。",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "无损剪贴板",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "无损剪贴板"
+      }
+    ]
+  }
+}
