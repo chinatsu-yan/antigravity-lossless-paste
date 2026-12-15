@@ -1,6 +1,7 @@
 {
   "name": "antigravity-lossless-paste",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "logo": "assets/logo.svg",
   "description": "Windows lossless Ctrl+V clipboard image paste plugin for Google Antigravity Desktop App 2.0 — bypasses 1024px JPEG downscaling via foreground-window-aware @file pills, auto-restores original bitmap in other apps, and bundles a zero-dependency high-res image tiling/crop MCP server.",
   "author": "chinatsu-yan",
   "homepage": "https://github.com/chinatsu-yan/antigravity-lossless-paste",
